@@ -9,9 +9,6 @@ using CvSize = OpenCvSharp.Size;
 
 namespace _20260224SolderInspec
 {
-    // =================================================================
-    // ハイブリッドAI推論エンジン (顧客向けスコア算出コア)
-    // =================================================================
     public class HybridAIEngine
     {
         private double _learnedIdealArea = 0;
@@ -83,20 +80,14 @@ namespace _20260224SolderInspec
         }
     }
 
-    // =================================================================
-    // メイン測定クラス
-    // =================================================================
     public class MeasurementCore
     {
-        // --- 新規：溶接AI検査用パラメータ ---
         public int WeldThreshValue { get; set; } = 120;
         public CvRect WeldInspectRoi { get; set; } = new CvRect(500, 500, 800, 800);
         public double CurrentConfidence { get; private set; } = 0.0;
         public HybridAIEngine AIEngine { get; } = new HybridAIEngine();
 
-        // =================================================================
-        // --- UI連携・二値化プレビュー用 パラメータ ---
-        // =================================================================
+        // --- 互換性（ダミー）パラメータ ---
         public bool EnableJigCheck { get; set; } = true;
         public bool EnableOuterTiltCheck { get; set; } = true;
         public bool EnableHoleCheck { get; set; } = true;
@@ -138,13 +129,9 @@ namespace _20260224SolderInspec
         public CvRect JigLeftRoi { get; set; } = new CvRect(0, 0, 100, 100);
         public CvRect JigRightRoi { get; set; } = new CvRect(0, 0, 100, 100);
 
-        // ★追加：デバッグ画像描画用のバッファとロック
         private readonly object _imageLock = new object();
         private Mat _lastBinaryHole = new Mat();
 
-        // =================================================================
-        // --- ★復活：デバッグプレビュー生成ロジック ---
-        // =================================================================
         public void GetDebugImage(Mat dst)
         {
             lock (_imageLock)
@@ -156,101 +143,42 @@ namespace _20260224SolderInspec
             }
         }
 
-        private Mat CreateFourSplitBinary(Mat gray, bool invert)
-        {
-            Mat bin = new Mat(gray.Size(), MatType.CV_8UC1, new Scalar(0));
-            int splitX = Math.Max(0, Math.Min(SplitBoundaryX, gray.Width));
-            int splitY = Math.Max(0, Math.Min(SplitBoundaryY, gray.Height));
-            var type = invert ? ThresholdTypes.BinaryInv : ThresholdTypes.Binary;
-
-            if (splitX > 0 && splitY > 0)
-            {
-                using (Mat subGray = new Mat(gray, new CvRect(0, 0, splitX, splitY)))
-                using (Mat subBin = new Mat(bin, new CvRect(0, 0, splitX, splitY)))
-                    Cv2.Threshold(subGray, subBin, ThreshTopLeft, 255, type);
-            }
-            if (splitX < gray.Width && splitY > 0)
-            {
-                using (Mat subGray = new Mat(gray, new CvRect(splitX, 0, gray.Width - splitX, splitY)))
-                using (Mat subBin = new Mat(bin, new CvRect(splitX, 0, gray.Width - splitX, splitY)))
-                    Cv2.Threshold(subGray, subBin, ThreshTopRight, 255, type);
-            }
-            if (splitX > 0 && splitY < gray.Height)
-            {
-                using (Mat subGray = new Mat(gray, new CvRect(0, splitY, splitX, gray.Height - splitY)))
-                using (Mat subBin = new Mat(bin, new CvRect(0, splitY, splitX, gray.Height - splitY)))
-                    Cv2.Threshold(subGray, subBin, ThreshBtmLeft, 255, type);
-            }
-            if (splitX < gray.Width && splitY < gray.Height)
-            {
-                using (Mat subGray = new Mat(gray, new CvRect(splitX, splitY, gray.Width - splitX, gray.Height - splitY)))
-                using (Mat subBin = new Mat(bin, new CvRect(splitX, splitY, gray.Width - splitX, gray.Height - splitY)))
-                    Cv2.Threshold(subGray, subBin, ThreshBtmRight, 255, type);
-            }
-            return bin;
-        }
-
-        public void UpdateDebugImageRealtime(Mat frame, CvRect debugRoi)
+        // =================================================================
+        // ★修正点：常にAIの青枠（WeldInspectRoi）の中身だけをズームしてプレビューする
+        // =================================================================
+        public void UpdateDebugImageRealtime(Mat frame)
         {
             using (Mat gray = new Mat())
             {
                 if (frame.Channels() == 3) Cv2.CvtColor(frame, gray, ColorConversionCodes.BGR2GRAY);
                 else frame.CopyTo(gray);
 
-                using (Mat blurred = new Mat())
+                // 青枠の範囲だけを安全に切り抜く
+                CvRect safeWeldRoi = WeldInspectRoi & new CvRect(0, 0, gray.Width, gray.Height);
+
+                if (safeWeldRoi.Width > 0 && safeWeldRoi.Height > 0)
                 {
-                    Cv2.GaussianBlur(gray, blurred, new CvSize(5, 5), 0);
-                    using (Mat binFull = CreateFourSplitBinary(blurred, true))
+                    using (Mat roiGray = new Mat(gray, safeWeldRoi))
+                    using (Mat blurred = new Mat())
+                    using (Mat binImg = new Mat())
                     {
-                        Cv2.Line(binFull, new CvPoint(0, SplitBoundaryY), new CvPoint(binFull.Width, SplitBoundaryY), Scalar.Gray, 2);
-                        Cv2.Line(binFull, new CvPoint(SplitBoundaryX, 0), new CvPoint(SplitBoundaryX, binFull.Height), Scalar.Gray, 2);
+                        Cv2.GaussianBlur(roiGray, blurred, new CvSize(5, 5), 0);
+                        Cv2.Threshold(blurred, binImg, WeldThreshValue, 255, ThresholdTypes.Binary);
 
-                        CvRect safeLeft = TiltLeftRoi & new CvRect(0, 0, binFull.Width, binFull.Height);
-                        if (safeLeft.Width > 0 && safeLeft.Height > 0)
+                        lock (_imageLock)
                         {
-                            using (Mat subGray = new Mat(blurred, safeLeft))
-                            using (Mat subBin = new Mat(binFull, safeLeft))
-                                Cv2.Threshold(subGray, subBin, ThreshOuterL, 255, ThresholdTypes.Binary);
-                            Cv2.Rectangle(binFull, safeLeft, Scalar.Gray, 1);
+                            binImg.CopyTo(_lastBinaryHole);
                         }
-
-                        CvRect safeRight = TiltRightRoi & new CvRect(0, 0, binFull.Width, binFull.Height);
-                        if (safeRight.Width > 0 && safeRight.Height > 0)
+                    }
+                }
+                else
+                {
+                    // 枠が画面外にはみ出した場合は真っ黒な画像を返す
+                    lock (_imageLock)
+                    {
+                        using (Mat empty = new Mat(100, 100, MatType.CV_8UC1, new Scalar(0)))
                         {
-                            using (Mat subGray = new Mat(blurred, safeRight))
-                            using (Mat subBin = new Mat(binFull, safeRight))
-                                Cv2.Threshold(subGray, subBin, ThreshOuterR, 255, ThresholdTypes.Binary);
-                            Cv2.Rectangle(binFull, safeRight, Scalar.Gray, 1);
-                        }
-
-                        CvRect safeInnerL = BtmInnerLeftRoi & new CvRect(0, 0, binFull.Width, binFull.Height);
-                        if (safeInnerL.Width > 0 && safeInnerL.Height > 0)
-                        {
-                            using (Mat subGray = new Mat(blurred, safeInnerL))
-                            using (Mat subBin = new Mat(binFull, safeInnerL))
-                                Cv2.Threshold(subGray, subBin, ThreshBtmInnerL, 255, ThresholdTypes.Binary);
-                            Cv2.Rectangle(binFull, safeInnerL, Scalar.Gray, 1);
-                        }
-
-                        CvRect safeInnerR = BtmInnerRightRoi & new CvRect(0, 0, binFull.Width, binFull.Height);
-                        if (safeInnerR.Width > 0 && safeInnerR.Height > 0)
-                        {
-                            using (Mat subGray = new Mat(blurred, safeInnerR))
-                            using (Mat subBin = new Mat(binFull, safeInnerR))
-                                Cv2.Threshold(subGray, subBin, ThreshBtmInnerR, 255, ThresholdTypes.Binary);
-                            Cv2.Rectangle(binFull, safeInnerR, Scalar.Gray, 1);
-                        }
-
-                        CvRect safeDebugRoi = debugRoi & new CvRect(0, 0, binFull.Width, binFull.Height);
-                        if (safeDebugRoi.Width > 0 && safeDebugRoi.Height > 0)
-                        {
-                            lock (_imageLock)
-                            {
-                                using (Mat cropped = new Mat(binFull, safeDebugRoi))
-                                {
-                                    cropped.CopyTo(_lastBinaryHole);
-                                }
-                            }
+                            empty.CopyTo(_lastBinaryHole);
                         }
                     }
                 }
@@ -276,9 +204,6 @@ namespace _20260224SolderInspec
             return CurrentConfidence >= 60.0 ? 1 : 2;
         }
 
-        // =================================================================
-        // ★AI推論コア実行
-        // =================================================================
         public void RunMeasurement(Mat colorMat, Mat grayMat, out Mat dispMat)
         {
             dispMat = new Mat();
@@ -294,7 +219,6 @@ namespace _20260224SolderInspec
             // 青枠（検査エリア）の描画
             Cv2.Rectangle(dispMat, WeldInspectRoi, Scalar.Blue, 2);
 
-            // AIスコアの印字
             string aiText = $"AI Confidence: {CurrentConfidence:F1} %";
             Scalar textColor = CurrentConfidence >= 60.0 ? Scalar.LimeGreen : Scalar.Red;
             Cv2.PutText(dispMat, aiText, new CvPoint(WeldInspectRoi.X, WeldInspectRoi.Y - 10), HersheyFonts.HersheySimplex, 1.5, textColor, 3);
