@@ -79,6 +79,7 @@ namespace _20260224SolderInspec
         private NumericUpDown _nudTargetXOffset, _nudOffsetTolerance, _nudTargetAngle, _nudAngleTolerance;
         private NumericUpDown _nudActualWidthMm, _nudPlcDelayMs, _nudRetryCount, _nudRetryDelayMs;
 
+        // ★ _stabilityDurationMs（合格キープ時間）のデフォルトを500msに変更
         private int _plcDelayMs = 100, _maxRetryCount = 3, _retryDelayMs = 100, _currentRetry = 0;
         private Button _btnCalcRatio;
         private int _currentState = STATE_WAITING;
@@ -88,7 +89,7 @@ namespace _20260224SolderInspec
         private CvRect _saveRoi = new CvRect(100, 50, 440, 380);
         private bool _requestManualTest = false, _isProcessing = false, _isLoadingConfig = false, _isUiLoaded = false;
         private bool _isMonitoring = false, _plcTriggerReceived = false;
-        private int _totalCount = 0, _okCount = 0, _ngCount = 0, _saveMode = 0, _stabilityDurationMs = 300, _pendingSaveResult = -1;
+        private int _totalCount = 0, _okCount = 0, _ngCount = 0, _saveMode = 0, _stabilityDurationMs = 500, _pendingSaveResult = -1;
         private bool _triggerOnBright = true;
         private double _triggerThreshold = 100.0, _resetThreshold = 50.0;
         private string _logDirPath = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "Logs");
@@ -134,7 +135,6 @@ namespace _20260224SolderInspec
                 BackColor = Color.White
             };
 
-            // ★変更：ボタンのレイアウトを3つ（OK、NG、リセット）に分割
             _btnTrainAi = new Button
             {
                 Location = new Point(20, 70),
@@ -185,7 +185,6 @@ namespace _20260224SolderInspec
         {
             int scoreInt = (int)Math.Max(0, Math.Min(100, score));
             _aiProgressBar.Value = scoreInt;
-            // 判定ロジック：OKスコアが閾値以上 ＆ OKスコアがNGスコアより高いこと
             bool isPass = (score >= _passScoreThreshold && score > ngScore);
             _lblAiScore.Text = $"OK: {score:F1} %";
             _lblAiScore.ForeColor = isPass ? Color.LimeGreen : Color.Red;
@@ -295,7 +294,8 @@ namespace _20260224SolderInspec
 
             tab.Controls.Add(new Label { Text = "--- システム動作モード ---", Location = new Point(10, y), AutoSize = true, ForeColor = Color.Red }); y += 22;
             ComboBox cmbAppMode = new ComboBox { Location = new Point(10 + lw, y), Size = new Size(cw + 50, 25), DropDownStyle = ComboBoxStyle.DropDownList };
-            cmbAppMode.Items.AddRange(new object[] { "Visual (カメラ輝度自動)", "Plc (ネットワーク指令)" });
+            // ★ AI自動トリガー名称に変更
+            cmbAppMode.Items.AddRange(new object[] { "AI自動トリガー", "Plc (ネットワーク指令)" });
             cmbAppMode.SelectedIndex = _appSettings.TriggerMode == "Visual" ? 0 : 1;
             cmbAppMode.SelectedIndexChanged += (s, e) => { _appSettings.TriggerMode = cmbAppMode.SelectedIndex == 0 ? "Visual" : "Plc"; _appSettings.Save(); };
             tab.Controls.Add(new Label { Text = "検査トリガー元:", Location = new Point(10, y + 2), Size = new Size(lw, 20) }); tab.Controls.Add(cmbAppMode); y += lh;
@@ -309,20 +309,10 @@ namespace _20260224SolderInspec
             AddN("最大リトライ回数:", ref _nudRetryCount, 0, 10, _maxRetryCount);
             AddN("リトライ間隔(ms):", ref _nudRetryDelayMs, 0, 5000, _retryDelayMs); y += 10;
 
-            tab.Controls.Add(new Label { Text = "--- トリガー設定 ---", Location = new Point(10, y), AutoSize = true, ForeColor = Color.Blue }); y += 22;
-            _cmbTriggerMode = new ComboBox { Location = new Point(10 + lw, y), Size = new Size(cw, 25), DropDownStyle = ComboBoxStyle.DropDownList };
-            _cmbTriggerMode.Items.AddRange(new object[] { "明転 (>)", "暗転 (<)" });
-            _cmbTriggerMode.SelectedIndex = _triggerOnBright ? 0 : 1;
-            _cmbTriggerMode.SelectedIndexChanged += (s, e) => { if (!_isLoadingConfig) _triggerOnBright = _cmbTriggerMode.SelectedIndex == 0; };
-            tab.Controls.Add(new Label { Text = "Visual Trigger:", Location = new Point(10, y + 2), Size = new Size(lw, 20) }); tab.Controls.Add(_cmbTriggerMode); y += lh;
-
-            AddN("Trigger Thresh:", ref _nudTriggerThreshold, 0, 255, (decimal)_triggerThreshold, 1, 0.5M);
-            AddN("Stability (ms):", ref _nudStabilityDuration, 0, 5000, _stabilityDurationMs);
-            AddN("Reset Thresh:", ref _nudResetThreshold, 0, 255, (decimal)_resetThreshold, 1, 0.5M); y += 10;
-
-            tab.Controls.Add(new Label { Text = "--- 輝度監視 ROI 設定 ---", Location = new Point(10, y), AutoSize = true, ForeColor = Color.Blue }); y += 22;
-            AddN("ROI X:", ref _nudRoiX, 0, 3000, _roi.X); AddN("ROI Y:", ref _nudRoiY, 0, 3000, _roi.Y);
-            AddN("ROI W:", ref _nudRoiW, 1, 3000, _roi.Width); AddN("ROI H:", ref _nudRoiH, 1, 3000, _roi.Height); y += 10;
+            // ★ AIスコア自動トリガー（キープ時間）の設定項目に変更
+            tab.Controls.Add(new Label { Text = "--- AI自動トリガー設定 ---", Location = new Point(10, y), AutoSize = true, ForeColor = Color.Blue }); y += 22;
+            AddN("合格キープ時間(ms):", ref _nudStabilityDuration, 0, 5000, _stabilityDurationMs);
+            tab.Controls.Add(new Label { Text = "※AIスコアが合格ラインをこの時間連続で超えた時に検査OKとします", Location = new Point(10, y), AutoSize = true, ForeColor = Color.Gray }); y += 25;
 
             tab.Controls.Add(new Label { Text = "--- 画像・ログ保存設定 ---", Location = new Point(10, y), AutoSize = true, ForeColor = Color.Blue }); y += 22;
             _cmbSaveMode = new ComboBox { Location = new Point(10 + lw, y), Size = new Size(cw + 50, 25), DropDownStyle = ComboBoxStyle.DropDownList };
@@ -337,6 +327,15 @@ namespace _20260224SolderInspec
 
             Button btnSave = new Button { Text = "設定を保存する (Save)", Location = new Point(10, y), Size = new Size(360, 40), BackColor = Color.LightGreen };
             btnSave.Click += (s, e) => { SaveConfig(); MessageBox.Show("保存しました。"); }; tab.Controls.Add(btnSave);
+
+            // ★ 不要になった古い輝度トリガーのパラメータ群は隠しコントロールとして裏で保持
+            _nudTriggerThreshold = new NumericUpDown { Maximum = 9999, Minimum = -9999, Value = 100, Visible = false };
+            _nudResetThreshold = new NumericUpDown { Maximum = 9999, Minimum = -9999, Value = 50, Visible = false };
+            _nudRoiX = new NumericUpDown { Maximum = 9999, Minimum = -9999, Value = 0, Visible = false };
+            _nudRoiY = new NumericUpDown { Maximum = 9999, Minimum = -9999, Value = 0, Visible = false };
+            _nudRoiW = new NumericUpDown { Maximum = 9999, Minimum = 1, Value = 100, Visible = false };
+            _nudRoiH = new NumericUpDown { Maximum = 9999, Minimum = 1, Value = 100, Visible = false };
+            _cmbTriggerMode = new ComboBox { Visible = false }; _cmbTriggerMode.Items.Add(""); _cmbTriggerMode.SelectedIndex = 0;
         }
 
         private void InitializeInspectionTab(TabPage tab)
@@ -565,7 +564,6 @@ namespace _20260224SolderInspec
                     if (_appSettings.TriggerMode == "Visual" || _isRunning || _autoStartCount > 0)
                         b = _measurement.CalculateBrightness(frame, _roi);
 
-                    // ★ UIで設定した合格ラインをMeasurementCoreに渡す
                     _measurement.PassScoreThreshold = _passScoreThreshold;
 
                     _measurement.RunMeasurement(null, frame, out Mat dummyDisp);
@@ -575,7 +573,6 @@ namespace _20260224SolderInspec
 
                     if (_isPlcInspecting)
                     {
-                        // ★ NGスコアペナルティ付きの合格判定
                         if (currentScore >= _passScoreThreshold && currentScore > currentNgScore)
                         {
                             _currentOkCount++;
@@ -594,7 +591,8 @@ namespace _20260224SolderInspec
                     if (_requestManualTest) { _requestManualTest = false; int manualResult = _measurement.Inspect(frame, _saveRoi, isDebug); SafeInvoke(() => UpdateResultDisplay(manualResult, true)); _pendingSaveResult = manualResult; forceUiUpdate = true; }
                     if (_requestErrorTest) { _requestErrorTest = false; int forceNgResult = 2; _plc.SendResult(false); if (_appSettings.TriggerMode == "Plc") Task.Run(() => _plc.WriteDevice(_appSettings.ReadDeviceAddress, 0)); SafeInvoke(() => UpdateResultDisplay(forceNgResult, true)); _pendingSaveResult = forceNgResult; forceUiUpdate = true; }
 
-                    UpdateStateMachine(frame, b, isDebug);
+                    // ★ AIスコアを渡して状態を更新（0.5秒キープ判定）
+                    UpdateStateMachine(frame, b, isDebug, currentScore, currentNgScore);
                     if (_pendingSaveResult != -1) forceUiUpdate = true;
                     double uiLimitMs = _isRunning ? 66.0 : 200.0;
 
@@ -618,11 +616,16 @@ namespace _20260224SolderInspec
             });
         }
 
-        private void UpdateStateMachine(Mat frame, double b, bool isDebug)
+        private void UpdateStateMachine(Mat frame, double b, bool isDebug, double currentScore, double currentNgScore)
         {
-            bool rawTriggered = (_appSettings.TriggerMode == "Plc" ? _plcTriggerReceived : (_triggerOnBright ? (b > _triggerThreshold) : (b < _triggerThreshold)));
-            bool isReset = (_appSettings.TriggerMode == "Plc" ? false : (_triggerOnBright ? (b < _resetThreshold) : (b > _resetThreshold)));
-            bool isTriggerEdge = rawTriggered && !_wasTriggeredLastFrame; _wasTriggeredLastFrame = rawTriggered;
+            // ★ AIスコア自体をトリガーとして判定する究極のポカヨケ
+            bool isAiPass = (currentScore >= _passScoreThreshold && currentScore > currentNgScore);
+            bool rawTriggered = (_appSettings.TriggerMode == "Plc" ? _plcTriggerReceived : isAiPass);
+            // AIスコアが合格ラインを下回った瞬間に即リセット
+            bool isReset = (_appSettings.TriggerMode == "Plc" ? false : !isAiPass);
+
+            bool isTriggerEdge = rawTriggered && !_wasTriggeredLastFrame;
+            _wasTriggeredLastFrame = rawTriggered;
 
             if (!_isRunning)
             {
@@ -662,10 +665,12 @@ namespace _20260224SolderInspec
                     }
                     else
                     {
+                        // ★ 手ブレしてスコアが落ちたら即座にWAITINGに戻る（タイマー破棄）
                         if (isReset) { _currentState = STATE_WAITING; SafeInvoke(() => lblStateUpdate("READY", Color.LightGray)); }
                         else
                         {
                             double targetDelay = _currentRetry == 0 ? _stabilityDurationMs : _retryDelayMs;
+                            // ★ 0.5秒（設定時間）ずっと合格スコアをキープし続けたら、ここで初めてOK確定！
                             if ((DateTime.Now - _stabilityStartTime).TotalMilliseconds > targetDelay)
                             {
                                 int inspectResult = _measurement.Inspect(frame, _saveRoi, isDebug);
@@ -677,6 +682,7 @@ namespace _20260224SolderInspec
                     break;
                 case STATE_COOLING:
                     if ((DateTime.Now - _cooldownStartTime).TotalMilliseconds > _cooldownDurationMs)
+                        // ★ OKを出した後は、ワークを外してスコアが落ちる（isReset=true）まで次の判定に行かない
                         if (_appSettings.TriggerMode == "Plc" || isReset) { _currentState = STATE_WAITING; SafeInvoke(() => lblStateUpdate("READY", Color.LightGray)); }
                     break;
             }
@@ -717,7 +723,7 @@ namespace _20260224SolderInspec
 
                 if (_chkShowOverlay.Checked)
                 {
-                    Cv2.Rectangle(disp, _roi, Scalar.Yellow, 2);
+                    // 輝度監視用の黄色枠は意味をなさないため描画をスキップ
                     Cv2.Rectangle(disp, _saveRoi, Scalar.LightSkyBlue, 1);
                     _measurement.DrawOverlay(disp);
                 }
