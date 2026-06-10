@@ -40,6 +40,9 @@ namespace _20260224SolderInspec
         private Label _lblAiScore;
         private Button _btnTrainAi;
 
+        // ★新規：AI専用の独立した設定パラメータ
+        private NumericUpDown _nudAiRoiX, _nudAiRoiY, _nudAiRoiW, _nudAiRoiH, _nudAiThresh;
+
         // チャタリング防止・検査制御パラメータ
         private int _consecutiveOkThreshold = 3;
         private double _passScoreThreshold = 60.0;
@@ -313,23 +316,63 @@ namespace _20260224SolderInspec
                 tab.Controls.Add(nx); tab.Controls.Add(ny); tab.Controls.Add(nw); tab.Controls.Add(nh); y += lh;
             }
 
+            // =========================================================
+            // ★ AI検査枠は「一番上のこの行」に新設されています
+            // =========================================================
             tab.Controls.Add(new Label { Text = "--- 【AI溶接検査】 パラメータ設定 ---", Location = new Point(10, y), AutoSize = true, ForeColor = Color.Teal, Font = new Font(this.Font, FontStyle.Bold) }); y += 22;
-
-            AddRect("AI検査ROI(青):", ref _nudTiltLX, ref _nudTiltLY, ref _nudTiltLW, ref _nudTiltLH, _measurement.WeldInspectRoi);
+            AddRect("AI検査ROI(青):", ref _nudAiRoiX, ref _nudAiRoiY, ref _nudAiRoiW, ref _nudAiRoiH, _measurement.WeldInspectRoi);
             y += 20;
 
-            _nudTiltRX = new NumericUpDown { Maximum = 9999, Minimum = -9999, Value = 1, Visible = false }; _nudTiltRY = new NumericUpDown { Maximum = 9999, Minimum = -9999, Value = 1, Visible = false }; _nudTiltRW = new NumericUpDown { Maximum = 9999, Minimum = 1, Value = 1, Visible = false }; _nudTiltRH = new NumericUpDown { Maximum = 9999, Minimum = 1, Value = 1, Visible = false };
-            _nudOuterTargetX = new NumericUpDown { Maximum = 9999, Minimum = -9999, Value = 0, Visible = false }; _nudOuterOffsetX = new NumericUpDown { Maximum = 9999, Minimum = -9999, Value = 1, Visible = false }; _nudOuterTargetA = new NumericUpDown { Maximum = 9999, Minimum = -9999, Value = 0, Visible = false }; _nudOuterOffsetA = new NumericUpDown { Maximum = 9999, Minimum = -9999, Value = 1, Visible = false };
-            _nudHolesX = new NumericUpDown { Maximum = 9999, Minimum = -9999, Value = 1, Visible = false }; _nudHolesY = new NumericUpDown { Maximum = 9999, Minimum = -9999, Value = 1, Visible = false }; _nudHolesW = new NumericUpDown { Maximum = 9999, Minimum = 1, Value = 1, Visible = false }; _nudHolesH = new NumericUpDown { Maximum = 9999, Minimum = 1, Value = 1, Visible = false };
-            _nudMinHoleArea = new NumericUpDown { Maximum = 9999999, Minimum = 0, Value = 1, Visible = false }; _nudMaxHoleArea = new NumericUpDown { Maximum = 9999999, Minimum = 0, Value = 10, Visible = false }; _nudMinCircularity = new NumericUpDown { Maximum = 9999, Minimum = -9999, DecimalPlaces = 2, Value = (decimal)0.1, Visible = false };
-            _nudTargetXOffset = new NumericUpDown { Maximum = 9999, Minimum = -9999, Value = 0, Visible = false }; _nudOffsetTolerance = new NumericUpDown { Maximum = 9999, Minimum = -9999, Value = 1, Visible = false }; _nudTargetAngle = new NumericUpDown { Maximum = 9999, Minimum = -9999, Value = 0, Visible = false }; _nudAngleTolerance = new NumericUpDown { Maximum = 9999, Minimum = -9999, Value = 1, Visible = false };
-            _nudJigLX = new NumericUpDown { Maximum = 9999, Minimum = -9999, Value = 1, Visible = false }; _nudJigLY = new NumericUpDown { Maximum = 9999, Minimum = -9999, Value = 1, Visible = false }; _nudJigLW = new NumericUpDown { Maximum = 9999, Minimum = 1, Value = 1, Visible = false }; _nudJigLH = new NumericUpDown { Maximum = 9999, Minimum = 1, Value = 1, Visible = false };
-            _nudJigRX = new NumericUpDown { Maximum = 9999, Minimum = -9999, Value = 1, Visible = false }; _nudJigRY = new NumericUpDown { Maximum = 9999, Minimum = -9999, Value = 1, Visible = false }; _nudJigRW = new NumericUpDown { Maximum = 9999, Minimum = 1, Value = 1, Visible = false }; _nudJigRH = new NumericUpDown { Maximum = 9999, Minimum = 1, Value = 1, Visible = false };
-            _nudJigTarget = new NumericUpDown { Maximum = 9999, Minimum = -9999, Value = 1, Visible = false }; _nudJigTolerance = new NumericUpDown { Maximum = 9999, Minimum = -9999, Value = 1, Visible = false };
-            _nudBtmRoiX = new NumericUpDown { Maximum = 9999, Minimum = -9999, Value = 1, Visible = false }; _nudBtmRoiY = new NumericUpDown { Maximum = 9999, Minimum = -9999, Value = 1, Visible = false }; _nudBtmRoiW = new NumericUpDown { Maximum = 9999, Minimum = 1, Value = 1, Visible = false }; _nudBtmRoiH = new NumericUpDown { Maximum = 9999, Minimum = 1, Value = 1, Visible = false };
-            _nudBtmInnerLX = new NumericUpDown { Maximum = 9999, Minimum = -9999, Value = 1, Visible = false }; _nudBtmInnerLY = new NumericUpDown { Maximum = 9999, Minimum = -9999, Value = 1, Visible = false }; _nudBtmInnerLW = new NumericUpDown { Maximum = 9999, Minimum = 1, Value = 1, Visible = false }; _nudBtmInnerLH = new NumericUpDown { Maximum = 9999, Minimum = 1, Value = 1, Visible = false };
-            _nudBtmInnerRX = new NumericUpDown { Maximum = 9999, Minimum = -9999, Value = 1, Visible = false }; _nudBtmInnerRY = new NumericUpDown { Maximum = 9999, Minimum = -9999, Value = 1, Visible = false }; _nudBtmInnerRW = new NumericUpDown { Maximum = 9999, Minimum = 1, Value = 1, Visible = false }; _nudBtmInnerRH = new NumericUpDown { Maximum = 9999, Minimum = 1, Value = 1, Visible = false };
-            _nudActualWidthMm = new NumericUpDown { Maximum = 9999, Minimum = -9999, Value = 50, Visible = false }; _nudPixelToMm = new NumericUpDown { Maximum = 9999, Minimum = -9999, DecimalPlaces = 3, Value = (decimal)0.1, Visible = false };
+            // --- 過去のパンチングメタル設定 ---
+            tab.Controls.Add(new Label { Text = "--- 検査モード 選択 (複数ONで並列・OR判定) ---", Location = new Point(10, y), AutoSize = true, ForeColor = Color.Magenta, Font = new Font(this.Font, FontStyle.Bold) }); y += 22;
+            _chkEnableJigCheck = new CheckBox { Text = "エッジ間距離測定を有効にする", Location = new Point(10, y), AutoSize = true, Checked = _measurement.EnableJigCheck };
+            _chkEnableJigCheck.CheckedChanged += (s, e) => UpdateSettingsFromUI(); tab.Controls.Add(_chkEnableJigCheck); y += 22;
+            _chkEnableOuterTiltCheck = new CheckBox { Text = "【モードA】 外形エッジで製品の傾き・ズレを検査する", Location = new Point(10, y), AutoSize = true, Checked = _measurement.EnableOuterTiltCheck, ForeColor = Color.Teal };
+            _chkEnableOuterTiltCheck.CheckedChanged += (s, e) => UpdateSettingsFromUI(); tab.Controls.Add(_chkEnableOuterTiltCheck); y += 22;
+            _chkEnableHoleCheck = new CheckBox { Text = "【モードB】 穴で製品の傾き・ズレを検査する", Location = new Point(10, y), AutoSize = true, Checked = _measurement.EnableHoleCheck, ForeColor = Color.Blue };
+            _chkEnableHoleCheck.CheckedChanged += (s, e) => UpdateSettingsFromUI(); tab.Controls.Add(_chkEnableHoleCheck); y += 28;
+
+            tab.Controls.Add(new Label { Text = "--- 【モードA】 外形エッジ パラメータ ---", Location = new Point(10, y), AutoSize = true, ForeColor = Color.Teal }); y += 22;
+            AddRect("左エッジROI(水):", ref _nudTiltLX, ref _nudTiltLY, ref _nudTiltLW, ref _nudTiltLH, _measurement.TiltLeftRoi);
+            AddRect("右エッジROI(水):", ref _nudTiltRX, ref _nudTiltRY, ref _nudTiltRW, ref _nudTiltRH, _measurement.TiltRightRoi);
+            AddN("目標 Xずれ(mm):", ref _nudOuterTargetX, -100, 100, (decimal)_measurement.TargetOuterXOffsetMm, 2, 0.1M);
+            AddN("Xずれ許容(mm):", ref _nudOuterOffsetX, 0, 50, (decimal)_measurement.OuterOffsetToleranceMm, 2, 0.1M);
+            AddN("目標 Θ(deg):", ref _nudOuterTargetA, -180, 180, (decimal)_measurement.TargetOuterAngleDeg, 2, 0.1M);
+            AddN("Θ許容(deg):", ref _nudOuterOffsetA, 0, 90, (decimal)_measurement.OuterAngleToleranceDeg, 2, 0.1M); y += 10;
+
+            tab.Controls.Add(new Label { Text = "--- 【モードB】 穴 パラメータ ---", Location = new Point(10, y), AutoSize = true, ForeColor = Color.Blue }); y += 22;
+            AddRect("基準穴 ROI(橙):", ref _nudHolesX, ref _nudHolesY, ref _nudHolesW, ref _nudHolesH, _measurement.HolesRoi);
+            AddN("穴 最小面積:", ref _nudMinHoleArea, 0, 100000, _measurement.MinHoleArea);
+            AddN("穴 最大面積:", ref _nudMaxHoleArea, 0, 1000000, _measurement.MaxHoleArea);
+            AddN("真円度しきい値:", ref _nudMinCircularity, 0, 1, (decimal)_measurement.MinCircularity, 2, 0.05M);
+            AddN("目標 Xずれ(mm):", ref _nudTargetXOffset, -100, 100, (decimal)_measurement.TargetXOffsetMm, 2, 0.1M);
+            AddN("Xずれ許容(mm):", ref _nudOffsetTolerance, 0, 50, (decimal)_measurement.OffsetToleranceMm, 2, 0.1M);
+            AddN("目標 Θ(deg):", ref _nudTargetAngle, -180, 180, (decimal)_measurement.TargetAngleDeg, 2, 0.1M);
+            AddN("Θ許容(deg):", ref _nudAngleTolerance, 0, 90, (decimal)_measurement.AngleToleranceDeg, 2, 0.1M); y += 10;
+
+            tab.Controls.Add(new Label { Text = "--- エッジ間距離 測定設定 ---", Location = new Point(10, y), AutoSize = true, ForeColor = Color.Olive }); y += 22;
+            AddRect("左エッジ ROI(黄):", ref _nudJigLX, ref _nudJigLY, ref _nudJigLW, ref _nudJigLH, _measurement.JigLeftRoi);
+            AddRect("右エッジ ROI(黄):", ref _nudJigRX, ref _nudJigRY, ref _nudJigRW, ref _nudJigRH, _measurement.JigRightRoi);
+            AddN("エッジ目標距離(mm):", ref _nudJigTarget, 0, 500, (decimal)_measurement.TargetJigDistanceMm, 2, 0.1M);
+            AddN("エッジ許容誤差(mm):", ref _nudJigTolerance, 0, 50, (decimal)_measurement.JigToleranceMm, 2, 0.1M); y += 10;
+
+            tab.Controls.Add(new Label { Text = "--- 下部測定 ROI ---", Location = new Point(10, y), AutoSize = true, ForeColor = Color.DarkGoldenrod }); y += 22;
+            AddRect("Btm線 ROI(黄):", ref _nudBtmRoiX, ref _nudBtmRoiY, ref _nudBtmRoiW, ref _nudBtmRoiH, _measurement.BtmMeasureRoi);
+            AddRect("Btm内側左 ROI(赤):", ref _nudBtmInnerLX, ref _nudBtmInnerLY, ref _nudBtmInnerLW, ref _nudBtmInnerLH, _measurement.BtmInnerLeftRoi);
+            AddRect("Btm内側右 ROI(赤):", ref _nudBtmInnerRX, ref _nudBtmInnerRY, ref _nudBtmInnerRW, ref _nudBtmInnerRH, _measurement.BtmInnerRightRoi); y += 10;
+
+            tab.Controls.Add(new Label { Text = "--- キャリブレーション (Pixel/mm比率) ---", Location = new Point(10, y), AutoSize = true, ForeColor = Color.DarkOrange }); y += 22;
+            _lblCurrentHoleDistPx = new Label { Text = "現在の穴/エッジ間距離: 0.0 px", Location = new Point(10, y), Size = new Size(300, 20), ForeColor = Color.DarkOrange, Font = new Font(this.Font, FontStyle.Bold) };
+            tab.Controls.Add(_lblCurrentHoleDistPx); y += lh;
+            _nudActualWidthMm = new NumericUpDown { Location = new Point(10 + lw, y), Size = new Size(cw, 20), Minimum = 0.1M, Maximum = 500, Value = 50, DecimalPlaces = 2, Increment = 0.1M };
+            tab.Controls.Add(new Label { Text = "実測の距離(mm):", Location = new Point(10, y + 2), Size = new Size(lw, 20) }); tab.Controls.Add(_nudActualWidthMm); y += lh;
+            _btnCalcRatio = new Button { Text = "比率を自動計算", Location = new Point(10, y), Size = new Size(360, 30), BackColor = Color.LightYellow };
+            _btnCalcRatio.Click += (s, e) => {
+                if (_measurement.LastHoleDistancePx <= 0) { MessageBox.Show("先にテスト実行して検出させてください。"); return; }
+                _nudPixelToMm.Value = _nudActualWidthMm.Value / (decimal)_measurement.LastHoleDistancePx;
+                MessageBox.Show("更新しました。各種目標(mm)を再設定してください。");
+            }; tab.Controls.Add(_btnCalcRatio); y += 45;
+            AddN("Pixel->mm比率:", ref _nudPixelToMm, 0.0001M, 1, (decimal)_measurement.PixelToMmRatio, 5, 0.001M);
         }
 
         private void InitializeDebugTab(TabPage tab)
@@ -347,14 +390,24 @@ namespace _20260224SolderInspec
             tab.Controls.Add(_pictureBoxDebug); y += 300;
 
             tab.Controls.Add(new Label { Text = "--- ★AI溶接検査(青枠内) 専用閾値 ---", Location = new Point(10, y), AutoSize = true, ForeColor = Color.Teal, Font = new Font(this.Font, FontStyle.Bold) }); y += 22;
-            AddN("AI二値化 閾値:", ref _nudThreshOuterL, 0, 255, _measurement.WeldThreshValue, 0, 1M);
+            AddN("AI二値化 閾値:", ref _nudAiThresh, 0, 255, _measurement.WeldThreshValue, 0, 1M);
             y += 10;
 
-            _nudThreshOuterR = new NumericUpDown { Maximum = 9999, Minimum = -9999, Value = 100, Visible = false };
-            _nudThreshBtmInnerL = new NumericUpDown { Maximum = 9999, Minimum = -9999, Value = 51, Visible = false }; _nudThreshBtmInnerR = new NumericUpDown { Maximum = 9999, Minimum = -9999, Value = 51, Visible = false };
-            _nudSplitX = new NumericUpDown { Maximum = 9999, Minimum = -9999, Value = 320, Visible = false }; _nudSplitY = new NumericUpDown { Maximum = 9999, Minimum = -9999, Value = 240, Visible = false };
-            _nudThreshTL = new NumericUpDown { Maximum = 9999, Minimum = -9999, Value = 12, Visible = false }; _nudThreshTR = new NumericUpDown { Maximum = 9999, Minimum = -9999, Value = 12, Visible = false };
-            _nudThreshBL = new NumericUpDown { Maximum = 9999, Minimum = -9999, Value = 51, Visible = false }; _nudThreshBR = new NumericUpDown { Maximum = 9999, Minimum = -9999, Value = 51, Visible = false };
+            tab.Controls.Add(new Label { Text = "--- ★外形エッジ(水枠) 専用閾値調整 ---", Location = new Point(10, y), AutoSize = true, ForeColor = Color.Teal }); y += 22;
+            AddN("左エッジ(水) 閾値:", ref _nudThreshOuterL, 0, 255, _measurement.ThreshOuterL, 0, 1M);
+            AddN("右エッジ(水) 閾値:", ref _nudThreshOuterR, 0, 255, _measurement.ThreshOuterR, 0, 1M); y += 10;
+
+            tab.Controls.Add(new Label { Text = "--- ★BTM内側(赤枠) 専用閾値調整 ---", Location = new Point(10, y), AutoSize = true, ForeColor = Color.DarkRed }); y += 22;
+            AddN("左内側(赤) 閾値:", ref _nudThreshBtmInnerL, 0, 255, _measurement.ThreshBtmInnerL, 0, 1M);
+            AddN("右内側(赤) 閾値:", ref _nudThreshBtmInnerR, 0, 255, _measurement.ThreshBtmInnerR, 0, 1M); y += 10;
+
+            tab.Controls.Add(new Label { Text = "--- ★4分割 二値化 閾値調整 ---", Location = new Point(10, y), AutoSize = true, ForeColor = Color.Blue }); y += 22;
+            AddN("上下分割 Y境界線:", ref _nudSplitY, 0, 9999, _measurement.SplitBoundaryY, 0, 1M);
+            AddN("左右分割 X境界線:", ref _nudSplitX, 0, 9999, _measurement.SplitBoundaryX, 0, 1M);
+            AddN("左上 (TL) 閾値:", ref _nudThreshTL, 0, 255, _measurement.ThreshTopLeft, 0, 1M);
+            AddN("右上 (TR) 閾値:", ref _nudThreshTR, 0, 255, _measurement.ThreshTopRight, 0, 1M);
+            AddN("左下 (BL) 閾値:", ref _nudThreshBL, 0, 255, _measurement.ThreshBtmLeft, 0, 1M);
+            AddN("右下 (BR) 閾値:", ref _nudThreshBR, 0, 255, _measurement.ThreshBtmRight, 0, 1M);
         }
 
         private void Form1_Load(object sender, EventArgs e)
@@ -418,7 +471,6 @@ namespace _20260224SolderInspec
                         }
                     }
 
-                    // ★変更点：引数を frame のみに変更（AI青枠の中身だけを自動表示するため）
                     if (isDebug) _measurement.UpdateDebugImageRealtime(frame);
 
                     bool forceUiUpdate = false;
@@ -547,12 +599,11 @@ namespace _20260224SolderInspec
             {
                 if (frame.Channels() == 1) Cv2.CvtColor(frame, disp, ColorConversionCodes.GRAY2BGR); else frame.CopyTo(disp);
 
-                // ★復活：AIの青枠をフル画像上に明示
                 if (_chkShowOverlay.Checked)
                 {
                     Cv2.Rectangle(disp, _roi, Scalar.Yellow, 2);
                     Cv2.Rectangle(disp, _saveRoi, Scalar.LightSkyBlue, 1);
-                    Cv2.Rectangle(disp, _measurement.WeldInspectRoi, Scalar.Blue, 2);
+                    _measurement.DrawOverlay(disp);
                 }
 
                 if (_pendingSaveResult != -1) { if (_saveMode == 2 || (_saveMode == 1 && _pendingSaveResult != 1)) SaveInspectionImage(disp, _pendingSaveResult); _pendingSaveResult = -1; }
@@ -585,9 +636,9 @@ namespace _20260224SolderInspec
 
         private void UpdateSettingsFromUI()
         {
-            if (_isLoadingConfig) return;
+            // ★防衛策：画面の準備が完全に終わるまでは設定の更新をストップする
+            if (_isLoadingConfig || _nudAiThresh == null || _nudAiRoiH == null) return;
 
-            // ★防弾：例外を握り潰し、描画ループを殺さない
             try
             {
                 _triggerThreshold = (double)_nudTriggerThreshold.Value; _stabilityDurationMs = (int)_nudStabilityDuration.Value; _resetThreshold = (double)_nudResetThreshold.Value;
@@ -595,8 +646,28 @@ namespace _20260224SolderInspec
                 _autoStartCount = (int)_nudAutoStartCount.Value; _roi = new CvRect((int)_nudRoiX.Value, (int)_nudRoiY.Value, (int)_nudRoiW.Value, (int)_nudRoiH.Value);
                 _saveRoi = new CvRect((int)_nudSaveRoiX.Value, (int)_nudSaveRoiY.Value, (int)_nudSaveRoiW.Value, (int)_nudSaveRoiH.Value); _logKeepDays = (int)_nudLogKeepDays.Value;
 
-                _measurement.WeldInspectRoi = new CvRect((int)_nudTiltLX.Value, (int)_nudTiltLY.Value, (int)_nudTiltLW.Value, (int)_nudTiltLH.Value);
-                _measurement.WeldThreshValue = (int)_nudThreshOuterL.Value;
+                _measurement.WeldInspectRoi = new CvRect((int)_nudAiRoiX.Value, (int)_nudAiRoiY.Value, (int)_nudAiRoiW.Value, (int)_nudAiRoiH.Value);
+                _measurement.WeldThreshValue = (int)_nudAiThresh.Value;
+
+                _measurement.TiltLeftRoi = new CvRect((int)_nudTiltLX.Value, (int)_nudTiltLY.Value, (int)_nudTiltLW.Value, (int)_nudTiltLH.Value);
+                _measurement.TiltRightRoi = new CvRect((int)_nudTiltRX.Value, (int)_nudTiltRY.Value, (int)_nudTiltRW.Value, (int)_nudTiltRH.Value);
+                _measurement.ThreshOuterL = (int)_nudThreshOuterL.Value; _measurement.ThreshOuterR = (int)_nudThreshOuterR.Value;
+                _measurement.ThreshBtmInnerL = (int)_nudThreshBtmInnerL.Value; _measurement.ThreshBtmInnerR = (int)_nudThreshBtmInnerR.Value;
+                _measurement.TargetOuterXOffsetMm = (double)_nudOuterTargetX.Value; _measurement.OuterOffsetToleranceMm = (double)_nudOuterOffsetX.Value;
+                _measurement.TargetOuterAngleDeg = (double)_nudOuterTargetA.Value; _measurement.OuterAngleToleranceDeg = (double)_nudOuterOffsetA.Value;
+                _measurement.BtmMeasureRoi = new CvRect((int)_nudBtmRoiX.Value, (int)_nudBtmRoiY.Value, (int)_nudBtmRoiW.Value, (int)_nudBtmRoiH.Value);
+                _measurement.BtmInnerLeftRoi = new CvRect((int)_nudBtmInnerLX.Value, (int)_nudBtmInnerLY.Value, (int)_nudBtmInnerLW.Value, (int)_nudBtmInnerLH.Value);
+                _measurement.BtmInnerRightRoi = new CvRect((int)_nudBtmInnerRX.Value, (int)_nudBtmInnerRY.Value, (int)_nudBtmInnerRW.Value, (int)_nudBtmInnerRH.Value);
+                _measurement.HolesRoi = new CvRect((int)_nudHolesX.Value, (int)_nudHolesY.Value, (int)_nudHolesW.Value, (int)_nudHolesH.Value);
+                _measurement.MinHoleArea = (int)_nudMinHoleArea.Value; _measurement.MaxHoleArea = (int)_nudMaxHoleArea.Value; _measurement.MinCircularity = (double)_nudMinCircularity.Value;
+                _measurement.SplitBoundaryX = (int)_nudSplitX.Value; _measurement.SplitBoundaryY = (int)_nudSplitY.Value;
+                _measurement.ThreshTopLeft = (int)_nudThreshTL.Value; _measurement.ThreshTopRight = (int)_nudThreshTR.Value; _measurement.ThreshBtmLeft = (int)_nudThreshBL.Value; _measurement.ThreshBtmRight = (int)_nudThreshBR.Value;
+                _measurement.JigLeftRoi = new CvRect((int)_nudJigLX.Value, (int)_nudJigLY.Value, (int)_nudJigLW.Value, (int)_nudJigLH.Value);
+                _measurement.JigRightRoi = new CvRect((int)_nudJigRX.Value, (int)_nudJigRY.Value, (int)_nudJigRW.Value, (int)_nudJigRH.Value);
+                _measurement.TargetJigDistanceMm = (double)_nudJigTarget.Value; _measurement.JigToleranceMm = (double)_nudJigTolerance.Value;
+                _measurement.PixelToMmRatio = (double)_nudPixelToMm.Value;
+                _measurement.TargetXOffsetMm = (double)_nudTargetXOffset.Value; _measurement.OffsetToleranceMm = (double)_nudOffsetTolerance.Value;
+                _measurement.TargetAngleDeg = (double)_nudTargetAngle.Value; _measurement.AngleToleranceDeg = (double)_nudAngleTolerance.Value;
             }
             catch { }
         }
@@ -622,11 +693,17 @@ namespace _20260224SolderInspec
                 _saveMode = GetI("SaveMode", _saveMode);
                 _logKeepDays = GetI("LogKeepDays", _logKeepDays);
 
-                _nudTiltLX.Value = Math.Max(_nudTiltLX.Minimum, Math.Min(_nudTiltLX.Maximum, GetI("TiltLX", _measurement.WeldInspectRoi.X)));
-                _nudTiltLY.Value = Math.Max(_nudTiltLY.Minimum, Math.Min(_nudTiltLY.Maximum, GetI("TiltLY", _measurement.WeldInspectRoi.Y)));
-                _nudTiltLW.Value = Math.Max(_nudTiltLW.Minimum, Math.Min(_nudTiltLW.Maximum, GetI("TiltLW", _measurement.WeldInspectRoi.Width)));
-                _nudTiltLH.Value = Math.Max(_nudTiltLH.Minimum, Math.Min(_nudTiltLH.Maximum, GetI("TiltLH", _measurement.WeldInspectRoi.Height)));
-                _nudThreshOuterL.Value = Math.Max(_nudThreshOuterL.Minimum, Math.Min(_nudThreshOuterL.Maximum, GetI("ThreshOuterL", _measurement.WeldThreshValue)));
+                _nudAiRoiX.Value = Math.Max(0, Math.Min(9999, GetI("AiRoiX", 500)));
+                _nudAiRoiY.Value = Math.Max(0, Math.Min(9999, GetI("AiRoiY", 500)));
+                _nudAiRoiW.Value = Math.Max(1, Math.Min(9999, GetI("AiRoiW", 800)));
+                _nudAiRoiH.Value = Math.Max(1, Math.Min(9999, GetI("AiRoiH", 800)));
+                _nudAiThresh.Value = Math.Max(0, Math.Min(255, GetI("AiThresh", 120)));
+
+                _nudTiltLX.Value = Math.Max(0, Math.Min(9999, GetI("TiltLX", _measurement.TiltLeftRoi.X)));
+                _nudTiltLY.Value = Math.Max(0, Math.Min(9999, GetI("TiltLY", _measurement.TiltLeftRoi.Y)));
+                _nudTiltLW.Value = Math.Max(1, Math.Min(9999, GetI("TiltLW", _measurement.TiltLeftRoi.Width)));
+                _nudTiltLH.Value = Math.Max(1, Math.Min(9999, GetI("TiltLH", _measurement.TiltLeftRoi.Height)));
+                _nudThreshOuterL.Value = Math.Max(0, Math.Min(255, GetI("ThreshOuterL", _measurement.ThreshOuterL)));
             }
             catch { }
             finally { _isLoadingConfig = false; }
@@ -642,11 +719,17 @@ namespace _20260224SolderInspec
                     sw.WriteLine("StabilityDurationMs=" + _stabilityDurationMs); sw.WriteLine("PlcDelayMs=" + _plcDelayMs); sw.WriteLine("MaxRetryCount=" + _maxRetryCount); sw.WriteLine("RetryDelayMs=" + _retryDelayMs);
                     sw.WriteLine("AutoStartCount=" + _autoStartCount); sw.WriteLine("ResetThreshold=" + _resetThreshold); sw.WriteLine("SaveMode=" + _saveMode);
 
-                    sw.WriteLine("TiltLX=" + _measurement.WeldInspectRoi.X);
-                    sw.WriteLine("TiltLY=" + _measurement.WeldInspectRoi.Y);
-                    sw.WriteLine("TiltLW=" + _measurement.WeldInspectRoi.Width);
-                    sw.WriteLine("TiltLH=" + _measurement.WeldInspectRoi.Height);
-                    sw.WriteLine("ThreshOuterL=" + _measurement.WeldThreshValue);
+                    sw.WriteLine("AiRoiX=" + _measurement.WeldInspectRoi.X);
+                    sw.WriteLine("AiRoiY=" + _measurement.WeldInspectRoi.Y);
+                    sw.WriteLine("AiRoiW=" + _measurement.WeldInspectRoi.Width);
+                    sw.WriteLine("AiRoiH=" + _measurement.WeldInspectRoi.Height);
+                    sw.WriteLine("AiThresh=" + _measurement.WeldThreshValue);
+
+                    sw.WriteLine("TiltLX=" + _measurement.TiltLeftRoi.X);
+                    sw.WriteLine("TiltLY=" + _measurement.TiltLeftRoi.Y);
+                    sw.WriteLine("TiltLW=" + _measurement.TiltLeftRoi.Width);
+                    sw.WriteLine("TiltLH=" + _measurement.TiltLeftRoi.Height);
+                    sw.WriteLine("ThreshOuterL=" + _measurement.ThreshOuterL);
                 }
             }
             catch { }
