@@ -40,12 +40,15 @@ namespace _20260224SolderInspec
         private Label _lblAiScore;
         private Button _btnTrainAi;
 
-        // ★新規：AI専用の独立した設定パラメータ
         private NumericUpDown _nudAiRoiX, _nudAiRoiY, _nudAiRoiW, _nudAiRoiH, _nudAiThresh;
+        private NumericUpDown _nudPassScore;
+        private ComboBox _cmbRecipe;
+        private TextBox _txtNewRecipe;
+        private string _recipeDirPath;
 
         // チャタリング防止・検査制御パラメータ
         private int _consecutiveOkThreshold = 3;
-        private double _passScoreThreshold = 60.0;
+        private double _passScoreThreshold = 70.0;
         private int _currentOkCount = 0;
         private bool _isPlcInspecting = false;
         private Mat _latestGrayMat;
@@ -96,6 +99,7 @@ namespace _20260224SolderInspec
 
         public Form1()
         {
+            _recipeDirPath = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "Recipes");
             _appSettings = AppSettings.Load();
             _camera = new TeliCamera();
             _measurement = new MeasurementCore();
@@ -130,30 +134,61 @@ namespace _20260224SolderInspec
                 BackColor = Color.White
             };
 
+            // ★変更：ボタンのレイアウトを3つ（OK、NG、リセット）に分割
             _btnTrainAi = new Button
             {
                 Location = new Point(20, 70),
-                Size = new Size(150, 40),
-                Text = "良品AI学習",
+                Size = new Size(100, 40),
+                Text = "OK学習",
                 Font = new Font("Arial", 12, FontStyle.Bold),
                 BackColor = Color.LightSkyBlue
             };
             _btnTrainAi.Click += BtnTrainAi_Click;
 
+            Button btnTrainNg = new Button
+            {
+                Location = new Point(125, 70),
+                Size = new Size(100, 40),
+                Text = "NG学習",
+                Font = new Font("Arial", 12, FontStyle.Bold),
+                BackColor = Color.LightPink
+            };
+            btnTrainNg.Click += BtnTrainNg_Click;
+
+            Button btnClearAi = new Button
+            {
+                Location = new Point(230, 70),
+                Size = new Size(90, 40),
+                Text = "リセット",
+                Font = new Font("Arial", 10, FontStyle.Bold),
+                BackColor = Color.LightGray
+            };
+            btnClearAi.Click += (s, e) => {
+                _measurement.AIEngine.ClearModels();
+                MessageBox.Show("AIの学習データ(OK/NG)をすべて消去しました。");
+            };
+
             this.Controls.Add(_aiProgressBar);
             this.Controls.Add(_lblAiScore);
             this.Controls.Add(_btnTrainAi);
+            this.Controls.Add(btnTrainNg);
+            this.Controls.Add(btnClearAi);
+
             _aiProgressBar.BringToFront();
             _lblAiScore.BringToFront();
             _btnTrainAi.BringToFront();
+            btnTrainNg.BringToFront();
+            btnClearAi.BringToFront();
         }
 
-        private void UpdateAiScoreUI(double score)
+        private void UpdateAiScoreUI(double score, double ngScore)
         {
             int scoreInt = (int)Math.Max(0, Math.Min(100, score));
             _aiProgressBar.Value = scoreInt;
-            _lblAiScore.Text = $"AI: {score:F1} %";
-            _lblAiScore.ForeColor = score >= _passScoreThreshold ? Color.LimeGreen : Color.Black;
+            // 判定ロジック：OKスコアが閾値以上 ＆ OKスコアがNGスコアより高いこと
+            bool isPass = (score >= _passScoreThreshold && score > ngScore);
+            _lblAiScore.Text = $"OK: {score:F1} %";
+            _lblAiScore.ForeColor = isPass ? Color.LimeGreen : Color.Red;
         }
 
         private void BtnTrainAi_Click(object sender, EventArgs e)
@@ -164,7 +199,18 @@ namespace _20260224SolderInspec
                 Cv2.Resize(_latestGrayMat, resizedMat, new CvSize(_latestGrayMat.Width / 4, _latestGrayMat.Height / 4));
                 _measurement.AIEngine.TrainOkModel(resizedMat, _measurement.WeldThreshValue, _measurement.WeldInspectRoi);
             }
-            MessageBox.Show("AIが現在の溶接打痕を【良品】として学習しました！\n青枠内でワークを動かしてスコアを確認してください。", "AI学習完了", MessageBoxButtons.OK, MessageBoxIcon.Information);
+            MessageBox.Show($"AIが現在の画像を【良品(OK)】として学習しました！\n(OK: {_measurement.AIEngine.OkTrainedCount} / NG: {_measurement.AIEngine.NgTrainedCount} 学習済み)", "学習完了", MessageBoxButtons.OK, MessageBoxIcon.Information);
+        }
+
+        private void BtnTrainNg_Click(object sender, EventArgs e)
+        {
+            if (_latestGrayMat == null) return;
+            using (Mat resizedMat = new Mat())
+            {
+                Cv2.Resize(_latestGrayMat, resizedMat, new CvSize(_latestGrayMat.Width / 4, _latestGrayMat.Height / 4));
+                _measurement.AIEngine.TrainNgModel(resizedMat, _measurement.WeldThreshValue, _measurement.WeldInspectRoi);
+            }
+            MessageBox.Show($"AIが現在の画像を【不良(NG)・誤作動の元】として学習しました！\n今後この模様は弾かれます。\n(OK: {_measurement.AIEngine.OkTrainedCount} / NG: {_measurement.AIEngine.NgTrainedCount} 学習済み)", "NG学習完了", MessageBoxButtons.OK, MessageBoxIcon.Exclamation);
         }
 
         private void FinalizeInspection(bool isPass)
@@ -316,14 +362,26 @@ namespace _20260224SolderInspec
                 tab.Controls.Add(nx); tab.Controls.Add(ny); tab.Controls.Add(nw); tab.Controls.Add(nh); y += lh;
             }
 
-            // =========================================================
-            // ★ AI検査枠は「一番上のこの行」に新設されています
-            // =========================================================
+            tab.Controls.Add(new Label { Text = "--- 【レシピ（品種）管理】 ---", Location = new Point(10, y), AutoSize = true, ForeColor = Color.DarkMagenta, Font = new Font(this.Font, FontStyle.Bold) }); y += 22;
+
+            _cmbRecipe = new ComboBox { Location = new Point(10, y), Size = new Size(160, 25), DropDownStyle = ComboBoxStyle.DropDownList };
+            tab.Controls.Add(_cmbRecipe);
+            Button btnLoadRecipe = new Button { Text = "読込", Location = new Point(180, y), Size = new Size(60, 25), BackColor = Color.LightSkyBlue };
+            btnLoadRecipe.Click += (s, e) => { if (_cmbRecipe.SelectedItem != null) LoadRecipe(_cmbRecipe.SelectedItem.ToString()); };
+            tab.Controls.Add(btnLoadRecipe); y += 30;
+
+            _txtNewRecipe = new TextBox { Location = new Point(10, y), Size = new Size(160, 25), Text = "品種A" };
+            tab.Controls.Add(_txtNewRecipe);
+            Button btnSaveRecipe = new Button { Text = "新規保存", Location = new Point(180, y), Size = new Size(80, 25), BackColor = Color.LightPink };
+            btnSaveRecipe.Click += (s, e) => { SaveRecipe(_txtNewRecipe.Text); UpdateRecipeList(); _cmbRecipe.SelectedItem = _txtNewRecipe.Text; MessageBox.Show($"「{_txtNewRecipe.Text}」を保存しました。"); };
+            tab.Controls.Add(btnSaveRecipe); y += 35;
+            UpdateRecipeList();
+
             tab.Controls.Add(new Label { Text = "--- 【AI溶接検査】 パラメータ設定 ---", Location = new Point(10, y), AutoSize = true, ForeColor = Color.Teal, Font = new Font(this.Font, FontStyle.Bold) }); y += 22;
             AddRect("AI検査ROI(青):", ref _nudAiRoiX, ref _nudAiRoiY, ref _nudAiRoiW, ref _nudAiRoiH, _measurement.WeldInspectRoi);
+            AddN("AI合格スコア(%):", ref _nudPassScore, 0, 100, (decimal)_passScoreThreshold, 1, 1M);
             y += 20;
 
-            // --- 過去のパンチングメタル設定 ---
             tab.Controls.Add(new Label { Text = "--- 検査モード 選択 (複数ONで並列・OR判定) ---", Location = new Point(10, y), AutoSize = true, ForeColor = Color.Magenta, Font = new Font(this.Font, FontStyle.Bold) }); y += 22;
             _chkEnableJigCheck = new CheckBox { Text = "エッジ間距離測定を有効にする", Location = new Point(10, y), AutoSize = true, Checked = _measurement.EnableJigCheck };
             _chkEnableJigCheck.CheckedChanged += (s, e) => UpdateSettingsFromUI(); tab.Controls.Add(_chkEnableJigCheck); y += 22;
@@ -410,6 +468,59 @@ namespace _20260224SolderInspec
             AddN("右下 (BR) 閾値:", ref _nudThreshBR, 0, 255, _measurement.ThreshBtmRight, 0, 1M);
         }
 
+        private void UpdateRecipeList()
+        {
+            if (_cmbRecipe == null) return;
+            _cmbRecipe.Items.Clear();
+            if (!Directory.Exists(_recipeDirPath)) Directory.CreateDirectory(_recipeDirPath);
+            var dirs = Directory.GetDirectories(_recipeDirPath);
+            foreach (var d in dirs) _cmbRecipe.Items.Add(new DirectoryInfo(d).Name);
+            if (_cmbRecipe.Items.Count > 0) _cmbRecipe.SelectedIndex = 0;
+        }
+
+        private void SaveRecipe(string recipeName)
+        {
+            if (string.IsNullOrWhiteSpace(recipeName)) return;
+            string targetDir = Path.Combine(_recipeDirPath, recipeName);
+            if (!Directory.Exists(targetDir)) Directory.CreateDirectory(targetDir);
+
+            using (var sw = new StreamWriter(Path.Combine(targetDir, "recipe_config.txt")))
+            {
+                sw.WriteLine("AiRoiX=" + _measurement.WeldInspectRoi.X);
+                sw.WriteLine("AiRoiY=" + _measurement.WeldInspectRoi.Y);
+                sw.WriteLine("AiRoiW=" + _measurement.WeldInspectRoi.Width);
+                sw.WriteLine("AiRoiH=" + _measurement.WeldInspectRoi.Height);
+                sw.WriteLine("AiThresh=" + _measurement.WeldThreshValue);
+                sw.WriteLine("PassScore=" + _passScoreThreshold);
+            }
+            _measurement.AIEngine.SaveModels(Path.Combine(targetDir, "Templates"));
+        }
+
+        private void LoadRecipe(string recipeName)
+        {
+            string targetDir = Path.Combine(_recipeDirPath, recipeName);
+            if (!Directory.Exists(targetDir)) return;
+
+            string cfgPath = Path.Combine(targetDir, "recipe_config.txt");
+            if (File.Exists(cfgPath))
+            {
+                var d = File.ReadAllLines(cfgPath).Select(l => l.Split('=')).Where(p => p.Length == 2).ToDictionary(p => p[0].Trim(), p => p[1].Trim());
+                int GetI(string k, int def) => d.TryGetValue(k, out var v) && int.TryParse(v, out int i) ? i : def;
+
+                _nudAiRoiX.Value = Math.Max(0, Math.Min(9999, GetI("AiRoiX", 500)));
+                _nudAiRoiY.Value = Math.Max(0, Math.Min(9999, GetI("AiRoiY", 500)));
+                _nudAiRoiW.Value = Math.Max(1, Math.Min(9999, GetI("AiRoiW", 800)));
+                _nudAiRoiH.Value = Math.Max(1, Math.Min(9999, GetI("AiRoiH", 800)));
+                _nudAiThresh.Value = Math.Max(0, Math.Min(255, GetI("AiThresh", 120)));
+                if (_nudPassScore != null) _nudPassScore.Value = Math.Max(0, Math.Min(100, GetI("PassScore", 70)));
+
+                UpdateSettingsFromUI();
+            }
+
+            _measurement.AIEngine.LoadModels(Path.Combine(targetDir, "Templates"));
+            MessageBox.Show($"品種「{recipeName}」の設定と学習画像(OK/NG)を読み込みました。", "読込完了", MessageBoxButtons.OK, MessageBoxIcon.Information);
+        }
+
         private void Form1_Load(object sender, EventArgs e)
         {
             _isUiLoaded = true;
@@ -454,13 +565,18 @@ namespace _20260224SolderInspec
                     if (_appSettings.TriggerMode == "Visual" || _isRunning || _autoStartCount > 0)
                         b = _measurement.CalculateBrightness(frame, _roi);
 
+                    // ★ UIで設定した合格ラインをMeasurementCoreに渡す
+                    _measurement.PassScoreThreshold = _passScoreThreshold;
+
                     _measurement.RunMeasurement(null, frame, out Mat dummyDisp);
                     double currentScore = _measurement.CurrentConfidence;
+                    double currentNgScore = _measurement.CurrentNgConfidence;
                     dummyDisp.Dispose();
 
                     if (_isPlcInspecting)
                     {
-                        if (currentScore >= _passScoreThreshold)
+                        // ★ NGスコアペナルティ付きの合格判定
+                        if (currentScore >= _passScoreThreshold && currentScore > currentNgScore)
                         {
                             _currentOkCount++;
                             if (_currentOkCount >= _consecutiveOkThreshold) FinalizeInspection(true);
@@ -488,7 +604,7 @@ namespace _20260224SolderInspec
                         SafeBeginInvoke(() => {
                             _uiFrameCount++;
                             UpdateUIDisplay(frame, b, isDebug);
-                            UpdateAiScoreUI(currentScore);
+                            UpdateAiScoreUI(currentScore, currentNgScore);
                             frame.Dispose();
                             _isProcessing = false;
                         });
@@ -636,7 +752,6 @@ namespace _20260224SolderInspec
 
         private void UpdateSettingsFromUI()
         {
-            // ★防衛策：画面の準備が完全に終わるまでは設定の更新をストップする
             if (_isLoadingConfig || _nudAiThresh == null || _nudAiRoiH == null) return;
 
             try
@@ -648,6 +763,7 @@ namespace _20260224SolderInspec
 
                 _measurement.WeldInspectRoi = new CvRect((int)_nudAiRoiX.Value, (int)_nudAiRoiY.Value, (int)_nudAiRoiW.Value, (int)_nudAiRoiH.Value);
                 _measurement.WeldThreshValue = (int)_nudAiThresh.Value;
+                if (_nudPassScore != null) _passScoreThreshold = (double)_nudPassScore.Value;
 
                 _measurement.TiltLeftRoi = new CvRect((int)_nudTiltLX.Value, (int)_nudTiltLY.Value, (int)_nudTiltLW.Value, (int)_nudTiltLH.Value);
                 _measurement.TiltRightRoi = new CvRect((int)_nudTiltRX.Value, (int)_nudTiltRY.Value, (int)_nudTiltRW.Value, (int)_nudTiltRH.Value);
@@ -698,12 +814,15 @@ namespace _20260224SolderInspec
                 _nudAiRoiW.Value = Math.Max(1, Math.Min(9999, GetI("AiRoiW", 800)));
                 _nudAiRoiH.Value = Math.Max(1, Math.Min(9999, GetI("AiRoiH", 800)));
                 _nudAiThresh.Value = Math.Max(0, Math.Min(255, GetI("AiThresh", 120)));
+                if (_nudPassScore != null) _nudPassScore.Value = Math.Max(0, Math.Min(100, GetI("PassScore", 70)));
 
                 _nudTiltLX.Value = Math.Max(0, Math.Min(9999, GetI("TiltLX", _measurement.TiltLeftRoi.X)));
                 _nudTiltLY.Value = Math.Max(0, Math.Min(9999, GetI("TiltLY", _measurement.TiltLeftRoi.Y)));
                 _nudTiltLW.Value = Math.Max(1, Math.Min(9999, GetI("TiltLW", _measurement.TiltLeftRoi.Width)));
                 _nudTiltLH.Value = Math.Max(1, Math.Min(9999, GetI("TiltLH", _measurement.TiltLeftRoi.Height)));
                 _nudThreshOuterL.Value = Math.Max(0, Math.Min(255, GetI("ThreshOuterL", _measurement.ThreshOuterL)));
+
+                _measurement.AIEngine.LoadModels(Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "DefaultTemplates"));
             }
             catch { }
             finally { _isLoadingConfig = false; }
@@ -724,6 +843,7 @@ namespace _20260224SolderInspec
                     sw.WriteLine("AiRoiW=" + _measurement.WeldInspectRoi.Width);
                     sw.WriteLine("AiRoiH=" + _measurement.WeldInspectRoi.Height);
                     sw.WriteLine("AiThresh=" + _measurement.WeldThreshValue);
+                    sw.WriteLine("PassScore=" + _passScoreThreshold);
 
                     sw.WriteLine("TiltLX=" + _measurement.TiltLeftRoi.X);
                     sw.WriteLine("TiltLY=" + _measurement.TiltLeftRoi.Y);
@@ -731,6 +851,8 @@ namespace _20260224SolderInspec
                     sw.WriteLine("TiltLH=" + _measurement.TiltLeftRoi.Height);
                     sw.WriteLine("ThreshOuterL=" + _measurement.ThreshOuterL);
                 }
+
+                _measurement.AIEngine.SaveModels(Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "DefaultTemplates"));
             }
             catch { }
         }

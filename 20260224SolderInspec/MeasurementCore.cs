@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.IO;
 using OpenCvSharp;
 
 using CvPoint = OpenCvSharp.Point;
@@ -10,73 +11,125 @@ using CvSize = OpenCvSharp.Size;
 namespace _20260224SolderInspec
 {
     // =================================================================
-    // 【複数パターン対応】 グレースケール・パターン認識エンジン
+    // 【OK/NG アンサンブル対応】 グレースケール・パターン認識エンジン
     // =================================================================
     public class HybridAIEngine
     {
-        // 複数のテンプレートを保持するリスト
-        private List<Mat> _templates = new List<Mat>();
+        private List<Mat> _okTemplates = new List<Mat>();
+        private List<Mat> _ngTemplates = new List<Mat>();
 
-        public bool IsTrained => _templates.Count > 0;
-        public int TrainedCount => _templates.Count;
+        public bool IsTrained => _okTemplates.Count > 0 || _ngTemplates.Count > 0;
+        public int OkTrainedCount => _okTemplates.Count;
+        public int NgTrainedCount => _ngTemplates.Count;
 
+        // ★ 良品(OK)を覚える
         public void TrainOkModel(Mat resizedGrayMat, int threshValue, CvRect roi)
         {
+            Mat t = ExtractTemplate(resizedGrayMat, roi);
+            if (t != null)
+            {
+                _okTemplates.Add(t);
+                if (_okTemplates.Count > 20) { _okTemplates[0].Dispose(); _okTemplates.RemoveAt(0); }
+            }
+        }
+
+        // ★ 不良品(NG)を覚える
+        public void TrainNgModel(Mat resizedGrayMat, int threshValue, CvRect roi)
+        {
+            Mat t = ExtractTemplate(resizedGrayMat, roi);
+            if (t != null)
+            {
+                _ngTemplates.Add(t);
+                if (_ngTemplates.Count > 20) { _ngTemplates[0].Dispose(); _ngTemplates.RemoveAt(0); }
+            }
+        }
+
+        private Mat ExtractTemplate(Mat img, CvRect roi)
+        {
             CvRect scaledRoi = new CvRect(roi.X / 4, roi.Y / 4, roi.Width / 4, roi.Height / 4);
-            scaledRoi.Intersect(new CvRect(0, 0, resizedGrayMat.Width, resizedGrayMat.Height));
-            if (scaledRoi.Width <= 0 || scaledRoi.Height <= 0) return;
+            scaledRoi.Intersect(new CvRect(0, 0, img.Width, img.Height));
+            if (scaledRoi.Width <= 0 || scaledRoi.Height <= 0) return null;
 
             int tWidth = Math.Max(2, scaledRoi.Width / 2);
             int tHeight = Math.Max(2, scaledRoi.Height / 2);
             int tX = scaledRoi.X + (scaledRoi.Width - tWidth) / 2;
             int tY = scaledRoi.Y + (scaledRoi.Height - tHeight) / 2;
-            CvRect templateRoi = new CvRect(tX, tY, tWidth, tHeight);
+            return new Mat(img, new CvRect(tX, tY, tWidth, tHeight)).Clone();
+        }
 
-            // リストに新しいパターンをどんどん追加する
-            _templates.Add(new Mat(resizedGrayMat, templateRoi).Clone());
+        public void SaveModels(string folderPath)
+        {
+            if (!Directory.Exists(folderPath)) Directory.CreateDirectory(folderPath);
+            foreach (var file in Directory.GetFiles(folderPath, "*.png")) File.Delete(file);
+            for (int i = 0; i < _okTemplates.Count; i++)
+                if (_okTemplates[i] != null && !_okTemplates[i].IsDisposed)
+                    Cv2.ImWrite(Path.Combine(folderPath, $"ok_{i}.png"), _okTemplates[i]);
+            for (int i = 0; i < _ngTemplates.Count; i++)
+                if (_ngTemplates[i] != null && !_ngTemplates[i].IsDisposed)
+                    Cv2.ImWrite(Path.Combine(folderPath, $"ng_{i}.png"), _ngTemplates[i]);
+        }
 
-            // ※最大登録数を20個に制限（メモリ保護のため、古いものから消す）
-            if (_templates.Count > 20)
+        public void ClearModels()
+        {
+            foreach (var t in _okTemplates) if (t != null && !t.IsDisposed) t.Dispose();
+            foreach (var t in _ngTemplates) if (t != null && !t.IsDisposed) t.Dispose();
+            _okTemplates.Clear();
+            _ngTemplates.Clear();
+        }
+
+        public void LoadModels(string folderPath)
+        {
+            ClearModels();
+            if (!Directory.Exists(folderPath)) return;
+            var files = Directory.GetFiles(folderPath, "*.png");
+            foreach (var file in files)
             {
-                if (_templates[0] != null) _templates[0].Dispose();
-                _templates.RemoveAt(0);
+                Mat mat = Cv2.ImRead(file, ImreadModes.Grayscale);
+                if (!mat.Empty())
+                {
+                    string fileName = Path.GetFileName(file);
+                    if (fileName.StartsWith("ok_")) _okTemplates.Add(mat);
+                    else if (fileName.StartsWith("ng_")) _ngTemplates.Add(mat);
+                }
             }
         }
 
-        // 登録されたパターンをすべてリセットする関数（アプリ再起動でも消えます）
-        public void ClearModels()
+        // ★ OKスコアとNGスコアの両方を同時に計算して出力する
+        public void PredictConfidence(Mat resizedGrayMat, CvRect roi, out double okScore, out double ngScore)
         {
-            foreach (var t in _templates) if (t != null && !t.IsDisposed) t.Dispose();
-            _templates.Clear();
-        }
-
-        public double PredictConfidence(Mat resizedGrayMat, int threshValue, CvRect roi)
-        {
-            if (!IsTrained) return 0.0;
+            okScore = 0.0; ngScore = 0.0;
+            if (!IsTrained) return;
 
             CvRect scaledRoi = new CvRect(roi.X / 4, roi.Y / 4, roi.Width / 4, roi.Height / 4);
             scaledRoi.Intersect(new CvRect(0, 0, resizedGrayMat.Width, resizedGrayMat.Height));
 
-            double maxScore = 0.0;
-
             using (Mat searchArea = new Mat(resizedGrayMat, scaledRoi))
             {
-                // 登録されている全パターンと総当たりでマッチングし、最高のスコアを採用
-                foreach (var template in _templates)
+                foreach (var template in _okTemplates)
                 {
                     if (scaledRoi.Width < template.Width || scaledRoi.Height < template.Height) continue;
-
                     using (Mat result = new Mat())
                     {
                         Cv2.MatchTemplate(searchArea, template, result, TemplateMatchModes.CCoeffNormed);
                         Cv2.MinMaxLoc(result, out double minVal, out double maxVal, out CvPoint minLoc, out CvPoint maxLoc);
-
                         double score = Math.Max(0, maxVal) * 100.0;
-                        if (score > maxScore) maxScore = score;
+                        if (score > okScore) okScore = score;
+                    }
+                }
+                foreach (var template in _ngTemplates)
+                {
+                    if (scaledRoi.Width < template.Width || scaledRoi.Height < template.Height) continue;
+                    using (Mat result = new Mat())
+                    {
+                        Cv2.MatchTemplate(searchArea, template, result, TemplateMatchModes.CCoeffNormed);
+                        Cv2.MinMaxLoc(result, out double minVal, out double maxVal, out CvPoint minLoc, out CvPoint maxLoc);
+                        double score = Math.Max(0, maxVal) * 100.0;
+                        if (score > ngScore) ngScore = score;
                     }
                 }
             }
-            return Math.Round(maxScore, 1);
+            okScore = Math.Round(okScore, 1);
+            ngScore = Math.Round(ngScore, 1);
         }
     }
 
@@ -87,10 +140,13 @@ namespace _20260224SolderInspec
     {
         public int WeldThreshValue { get; set; } = 120;
         public CvRect WeldInspectRoi { get; set; } = new CvRect(500, 500, 800, 800);
-        public double CurrentConfidence { get; private set; } = 0.0;
+
+        public double CurrentConfidence { get; private set; } = 0.0; // OKのスコア
+        public double CurrentNgConfidence { get; private set; } = 0.0; // NGのスコア
+        public double PassScoreThreshold { get; set; } = 70.0; // 画面から渡される合格ライン
+
         public HybridAIEngine AIEngine { get; } = new HybridAIEngine();
 
-        // --- 互換性パラメータ ---
         public bool EnableJigCheck { get; set; } = true;
         public bool EnableOuterTiltCheck { get; set; } = true;
         public bool EnableHoleCheck { get; set; } = true;
@@ -148,7 +204,9 @@ namespace _20260224SolderInspec
 
         public int Inspect(Mat frame, CvRect saveRoi, bool isDebug)
         {
-            return CurrentConfidence >= 60.0 ? 1 : 2;
+            // ★ 手動テスト時の合否判定も相対評価にする
+            if (CurrentConfidence >= PassScoreThreshold && CurrentConfidence > CurrentNgConfidence) return 1;
+            return 2;
         }
 
         public void RunMeasurement(Mat colorMat, Mat grayMat, out Mat dummyDisp)
@@ -157,20 +215,31 @@ namespace _20260224SolderInspec
             using (Mat resizedGray = new Mat())
             {
                 Cv2.Resize(grayMat, resizedGray, new CvSize(grayMat.Width / 4, grayMat.Height / 4));
-                CurrentConfidence = AIEngine.PredictConfidence(resizedGray, WeldThreshValue, WeldInspectRoi);
+                // OKとNGのスコアを同時に算出
+                AIEngine.PredictConfidence(resizedGray, WeldInspectRoi, out double okScore, out double ngScore);
+                CurrentConfidence = okScore;
+                CurrentNgConfidence = ngScore;
             }
         }
 
         public void DrawOverlay(Mat disp)
         {
             Cv2.Rectangle(disp, WeldInspectRoi, Scalar.Blue, 2);
-            string aiText = $"AI Confidence: {CurrentConfidence:F1} %";
-            Scalar textColor = CurrentConfidence >= 60.0 ? Scalar.LimeGreen : Scalar.Red;
-            Cv2.PutText(disp, aiText, new CvPoint(WeldInspectRoi.X, WeldInspectRoi.Y - 10), HersheyFonts.HersheySimplex, 1.5, textColor, 3);
 
-            // ★画面に「何パターンの良品を学習しているか」を表示
-            if (AIEngine.IsTrained) Cv2.PutText(disp, $"AI: TRAINED ({AIEngine.TrainedCount} ptn)", new CvPoint(30, 50), HersheyFonts.HersheySimplex, 1.5, Scalar.Orange, 3);
-            else Cv2.PutText(disp, "AI: UNTRAINED", new CvPoint(30, 50), HersheyFonts.HersheySimplex, 1.5, Scalar.Gray, 3);
+            // ★ OK/NG の状態に応じた文字色（OKスコアが閾値以上 ＆ OKスコアのほうがNGより高いか）
+            bool isPass = (CurrentConfidence >= PassScoreThreshold && CurrentConfidence > CurrentNgConfidence);
+            Scalar textColor = isPass ? Scalar.LimeGreen : Scalar.Red;
+
+            // 画面に「OKスコア」と「NGスコア（登録があれば）」を描画
+            string scoreText = $"OK: {CurrentConfidence:F1} %";
+            if (AIEngine.NgTrainedCount > 0) scoreText += $" / NG: {CurrentNgConfidence:F1} %";
+
+            Cv2.PutText(disp, scoreText, new CvPoint(WeldInspectRoi.X, WeldInspectRoi.Y - 10), HersheyFonts.HersheySimplex, 1.2, textColor, 3);
+
+            // 学習パターンの数を表示
+            string statusText = "AI: UNTRAINED";
+            if (AIEngine.IsTrained) statusText = $"AI: TRAINED (OK:{AIEngine.OkTrainedCount} NG:{AIEngine.NgTrainedCount})";
+            Cv2.PutText(disp, statusText, new CvPoint(30, 50), HersheyFonts.HersheySimplex, 1.2, Scalar.Orange, 3);
 
             if (EnableOuterTiltCheck) { Cv2.Rectangle(disp, TiltLeftRoi, Scalar.Cyan, 1); Cv2.Rectangle(disp, TiltRightRoi, Scalar.Cyan, 1); }
             if (EnableHoleCheck) { Cv2.Rectangle(disp, HolesRoi, Scalar.Orange, 1); }
